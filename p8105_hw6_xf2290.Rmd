@@ -1,0 +1,143 @@
+---
+title: "p8105_hw6_xf2290"
+author: "Xiwei Fu"
+date: "2025-12-03"
+output: github_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Q1
+
+```{r}
+library(tidyverse)
+library(broom)
+library(purrr)
+homicides_raw <- read_csv("homicide-data.csv")
+homicides <- homicides_raw %>%
+  mutate(
+    city_state = str_c(city, ", ", state),
+    solved = if_else(disposition == "Closed by arrest", 1L, 0L),
+    # make age numeric
+    victim_age = as.numeric(victim_age)
+  ) %>%
+  filter(
+    !(city_state %in% c("Dallas, TX", "Phoenix, AZ",
+                        "Kansas City, MO", "Tulsa, AL")),
+    victim_race %in% c("White", "Black"),
+    !is.na(victim_age),
+    !is.na(victim_sex),
+    !is.na(victim_race)
+  )
+baltimore_dat <- homicides %>%
+  filter(city_state == "Baltimore, MD")
+
+fit_baltimore <- glm(
+  solved ~ victim_age + victim_sex + victim_race,
+  data   = baltimore_dat,
+  family = binomial(link = "logit")
+)
+
+tidy_baltimore <- tidy(fit_baltimore,
+                       conf.int   = TRUE,
+                       exponentiate = TRUE)
+
+# adjusted OR (M vs F) + CI
+baltimore_or <- tidy_baltimore %>%
+  filter(term == "victim_sexMale")
+baltimore_or
+```
+In Baltimore, the adjusted OR (comparing male to female) for solving homicides is 0.4255 and 95% CI:(0.3242, 0.5576).
+
+
+```{r}
+city_or <- homicides %>%
+  group_by(city_state) %>%
+  nest() %>%
+  mutate(
+    fit  = map(data, ~ glm(
+      solved ~ victim_age + victim_sex + victim_race,
+      data   = .x,
+      family = binomial(link = "logit")
+    )),
+    tidy = map(fit, ~ tidy(.x,
+                           conf.int = TRUE,
+                           exponentiate = TRUE))
+  ) %>%
+  select(city_state, tidy) %>%
+  unnest(tidy) %>%
+  filter(term == "victim_sexMale") %>%
+  arrange(estimate)
+
+ggplot(city_or,
+       aes(x = reorder(city_state, estimate),
+           y = estimate)) +
+  geom_point() +
+  geom_errorbar(aes(ymin = conf.low, ymax = conf.high),
+                width = 0) +
+  geom_hline(yintercept = 1, linetype = "dashed") +
+  coord_flip() +
+  labs(
+    x = "City",
+    y = "Adjusted OR and 95% CI for solved homicide (male vs female victim)",
+    title = "Adjusted Odds Ratio of a homicide being solved by victim sex",
+    subtitle = "The estimated ORs and CIs for each city"
+  )
+
+```
+#comment
+The plot displays substantial variation across cities in the adjusted odds that a homicide is solved for male versus female victims, controlling for age and race. While many cities have odds ratios close to 1, a striking pattern is that 22 cities have 95% confidence intervals whose upper bound is below 1, indicating that in these cities, homicides involving female victims are significantly more likely to be solved than those involving male victims. This suggests that in a large share of the dataset, there is statistically evidence of lower clearance rates for male-victim homicides, after adjustment for demographic factors.
+
+## Q2
+```{r}
+library(p8105.datasets)
+data("weather_df")
+set.seed(123) 
+boot_fun <- function(data) {
+  boot_sample <- sample_n(data, size = nrow(data), replace = TRUE)
+  fit <- lm(tmax ~ tmin + prcp, data = boot_sample)
+  r2 <- glance(fit)$r.squared
+  coefs <- tidy(fit)
+  beta_tmin <- coefs$estimate[coefs$term == "tmin"]
+  beta_prcp <- coefs$estimate[coefs$term == "prcp"]
+
+  ratio <- beta_tmin / beta_prcp
+
+  tibble(r2 = r2, ratio = ratio)
+}
+boot_results <- map_dfr(1:5000, ~ boot_fun(weather_df))
+boot_results %>%
+  pivot_longer(everything()) %>%
+  mutate(
+    name = recode(name,
+                  "r2" = "Distribution of r²\n",
+                  "ratio" = "Distribution of β_1 / β_2\n")
+  ) %>%
+  ggplot(aes(x = value)) +
+  geom_histogram(bins = 50, color = "white") +
+  facet_wrap(~ name, scales = "free") +
+  theme_minimal() +
+  labs(title = "Bootstrap distributions of r^2 and beta1/beta2",
+       x = "value", y = "count")
+
+```
+
+```{r}
+boot_ci <- boot_results %>%
+  summarize(
+    r2_lower = quantile(r2, 0.025),
+    r2_upper = quantile(r2, 0.975),
+    ratio_lower = quantile(ratio, 0.025),
+    ratio_upper = quantile(ratio, 0.975)
+  )
+boot_ci
+```
+The bootstrap distribution of $r^2$ is tightly concentrated around 0.94, and the 95\% bootstrap interval $\left[0.934,\;0.947\right]$ indicates that the fitted model explains a highly stable proportion of the variation in \texttt{tmax}. In contrast, the distribution of the coefficient ratio $\hat{\beta}_1 / \hat{\beta}_2$ is much wider and strongly skewed, with a 95\% interval of $\left[-279.3,\;-125.3\right]$, reflecting substantial uncertainty in the ratio and highlighting instability in estimating the effect of precipitation relative to minimum temperature.
+
+## Q3
+```{r}
+
+
+```
