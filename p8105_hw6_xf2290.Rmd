@@ -136,7 +136,7 @@ boot_ci
 ```
 The bootstrap distribution of $r^2$ is tightly concentrated around 0.94, and the 95\% bootstrap interval $\left[0.934,\;0.947\right]$ indicates that the fitted model explains a highly stable proportion of the variation in \texttt{tmax}. In contrast, the distribution of the coefficient ratio $\hat{\beta}_1 / \hat{\beta}_2$ is much wider and strongly skewed, with a 95\% interval of $\left[-279.3,\;-125.3\right]$, reflecting substantial uncertainty in the ratio and highlighting instability in estimating the effect of precipitation relative to minimum temperature.
 
-## Q3
+## Q3 a
 ```{r}
 
 
